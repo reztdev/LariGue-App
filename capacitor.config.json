@@ -1,0 +1,18 @@
+{
+  "appId": "id.larigue.app",
+  "appName": "LariGue",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true,
+    "appendUserAgent": "LariGue/1.0"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_run",
+      "iconColor": "#ee6c45"
+    },
+    "SystemBars": {
+      "insetsHandling": "css"
+    }
+  }
+}
