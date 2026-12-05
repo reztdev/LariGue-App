@@ -37,18 +37,9 @@ Aplikasi pencatat lari pribadi untuk Android. Merekam lari pakai GPS, menyimpan 
 
 Kebutuhan: HP **Android 7.0 atau lebih baru**.
 
-### Download APK dari GitHub Actions
+**➡️ [Download LariGue versi terbaru di halaman Releases](https://github.com/reztdev/LariGue-App/releases/latest)**
 
-1. Login ke GitHub. Artifact hanya bisa diunduh oleh pengguna yang sudah login dan punya akses baca ke repo.
-2. Buka tab [**Actions**](https://github.com/reztdev/LariGue-App/actions).
-3. Di sisi kiri pilih workflow **Build APK**.
-4. Klik build **paling baru** yang bercentang hijau.
-5. Gulir ke bawah ke bagian **Artifacts**, lalu klik **LariGue-APK**. Yang terunduh adalah file `.zip`.
-6. Ekstrak zip tersebut. Isinya `LariGue-<nomor build>.apk`.
-
-Cara paling praktis: lakukan langsung di browser HP, jadi tidak perlu memindahkan file dari komputer.
-
-> Artifact disimpan **90 hari** (bawaan GitHub). Kalau sudah kedaluwarsa, buka **Actions → Build APK → Run workflow** untuk membuat yang baru.
+Ambil file `.apk` di bagian **Assets**. Versi lainnya ada di [daftar semua rilis](https://github.com/reztdev/LariGue-App/releases).
 
 ### Pasang di HP
 
@@ -61,19 +52,9 @@ Peringatan keamanan wajar muncul karena APK dipasang di luar Play Store. Pasang 
 ### Update ke versi baru
 
 1. Di aplikasi: titik tiga → **Cadangkan**, simpan file cadangannya.
-2. Unduh APK dari build terbaru, lalu pasang menimpa yang lama.
+2. Ambil APK terbaru dari [Releases](https://github.com/reztdev/LariGue-App/releases/latest), lalu pasang menimpa yang lama.
 
 Menimpa hanya berhasil kalau semua build ditandatangani dengan kunci yang sama (lihat [Kunci tanda tangan](#kunci-tanda-tangan)). Kalau muncul **Aplikasi tidak terpasang**, uninstall versi lama, pasang yang baru, lalu **Pulihkan** dari file cadangan.
-
-### Bagikan lewat Releases (opsional)
-
-Supaya link download tidak kedaluwarsa:
-
-1. Halaman repo → **Releases** → **Draft a new release**.
-2. **Choose a tag**: ketik misalnya `v1.0.0`, lalu buat tag baru.
-3. Lampirkan file `.apk` hasil ekstrak, lalu tekan **Publish release**.
-
-APK kemudian tersedia di halaman [Releases](https://github.com/reztdev/LariGue-App/releases). Kalau repo publik, orang lain bisa mengunduhnya tanpa login.
 
 ## Pengaturan HP setelah terpasang
 
