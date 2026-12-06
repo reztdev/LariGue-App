@@ -5,12 +5,14 @@ import * as notify from './notify.js';
 import * as view from './views.js';
 import { startGps, stopGps, resetGps, openGpsSettings } from './tracker.js';
 import { createMap } from './map.js';
+import { drawStory, loadFonts, loadPhoto, canvasToBlob } from './story.js';
 import { App, Filesystem, Directory, Encoding, Share, SystemBars, SystemBarsStyle, isNative } from './native.js';
 
 const S = {
   screen: 'home', coachTab: 'Saran', goalId: 'week', runId: null, period: 1, range: 2, filter: 'Semua', shown: 30,
   day: c.dayIndex(Date.now()),
   settings: c.defaultSettings(), plan: c.defaultPlan(), sleep: {}, runs: [], inbox: [],
+  hasPhoto: false,
   prep: { type: 'Easy run', goal: 5, checks: [false, false, false], fix: null, error: null, since: 0 },
   count: 3, run: null, retryGps: false, locked: false, menu: false, dialog: null, toast: null, exactAlarm: true, notifBlocked: false
 };
@@ -24,6 +26,7 @@ let savedAt = 0;
 let liveAt = 0;
 let liveText = '';
 let prepText = '';
+let storyPhoto = null;
 
 /* ---------- simpan ---------- */
 const report = (e) => { console.error(e); showToast({ kind: 'live', title: 'Gagal menyimpan', body: 'Cek sisa memori HP lalu coba lagi.' }); };
@@ -55,7 +58,7 @@ const focusKey = () => {
 
 function render() {
   const now = Date.now();
-  const key = `${S.screen}:${S.screen === 'coach' ? S.coachTab : ''}:${S.screen === 'detail' ? S.runId : ''}:${S.screen === 'summary' ? S.goalId : ''}`;
+  const key = `${S.screen}:${S.screen === 'coach' ? S.coachTab : ''}:${S.screen === 'detail' || S.screen === 'story' ? S.runId : ''}:${S.screen === 'summary' ? S.goalId : ''}`;
   const focus = focusKey();
   // Layar lari dan peta detail tidak digambar ulang supaya peta tidak berkedip.
   const keep = key === builtKey && (S.screen === 'run' || S.screen === 'detail');
@@ -69,6 +72,7 @@ function render() {
     const next = $('screen').querySelector('.scroll');
     if (next) next.scrollTop = top;
     builtKey = key;
+    if ($('story-canvas')) paintStory();
     if ($('map')) {
       map = createMap($('map'));
       if (S.screen === 'detail') {
@@ -307,14 +311,25 @@ async function saveRun(run, endedAt) {
 }
 
 /* ---------- berbagi & cadangan ---------- */
-async function shareFile(name, text, mime) {
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',')[1]);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+/** payload: teks (cadangan, GPX) atau Blob (gambar). */
+async function shareFile(name, payload, mime) {
   try {
     if (isNative) {
-      const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+      const file = typeof payload === 'string'
+        ? { path: name, data: payload, directory: Directory.Cache, encoding: Encoding.UTF8 }
+        : { path: name, data: await toBase64(payload), directory: Directory.Cache };
+      const { uri } = await Filesystem.writeFile(file);
       await Share.share({ title: name, files: [uri] });
     } else {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+      a.href = URL.createObjectURL(payload instanceof Blob ? payload : new Blob([payload], { type: mime }));
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -346,11 +361,40 @@ async function restore(file) {
   }
 }
 
+/* ---------- gambar story ---------- */
+function paintStory() {
+  const canvas = $('story-canvas');
+  const run = S.runs.find((r) => r.id === S.runId);
+  if (canvas && run) drawStory(canvas, run, S.settings.story, { width: 540, photo: storyPhoto, weight: S.settings.weight, font: S.settings.font });
+}
+
+async function shareStory() {
+  const run = S.runs.find((r) => r.id === S.runId);
+  if (!run) return;
+  try {
+    await loadFonts(S.settings.font);
+    const canvas = document.createElement('canvas');
+    drawStory(canvas, run, S.settings.story, { width: 1080, photo: storyPhoto, weight: S.settings.weight, font: S.settings.font });
+    const blob = await canvasToBlob(canvas);
+    await shareFile(`larigue-story-${c.dateKey(run.start)}-${c.timeOfDay(run.start).replace(':', '')}.png`, blob, 'image/png');
+  } catch (e) {
+    console.error(e);
+    showToast({ kind: 'live', title: 'Gagal membuat gambar', body: 'Coba lagi. Kalau memakai foto, pilih foto yang lebih kecil.' });
+  }
+}
+
+function editStory(patch) {
+  S.settings.story = c.cleanStory({ ...S.settings.story, ...patch });
+  saveSettings();
+  render();
+}
+
 /* ---------- aksi tombol ---------- */
 const actions = {
   go: (screen) => go(screen),
   back: () => {
     if (S.screen === 'detail') go('history');
+    else if (S.screen === 'story') go('detail');
     else if (S.screen === 'summary') go('coach', { coachTab: 'Target' });
     else go('home');
   },
@@ -453,6 +497,16 @@ const actions = {
   },
   restore: () => { $('restore').value = ''; $('restore').click(); },
   backup: () => shareFile(`larigue-cadangan-${c.dateKey(Date.now())}.json`, JSON.stringify({ app: 'larigue', version: 1, settings: S.settings, plan: S.plan, sleep: S.sleep, runs: S.runs }), 'application/json'),
+  story: async () => { await loadFonts(S.settings.font); go('story'); },
+  'story-set': (arg) => {
+    const at = arg.indexOf(':');
+    editStory({ [arg.slice(0, at)]: arg.slice(at + 1) });
+  },
+  'story-field': (key) => editStory({ fields: { ...S.settings.story.fields, [key]: !S.settings.story.fields[key] } }),
+  'story-flag': (key) => editStory({ [key]: !S.settings.story[key] }),
+  'story-width': (arg) => editStory({ width: S.settings.story.width + Number(arg.split(':')[1]) * 2 }),
+  'story-photo': () => { $('story-photo').value = ''; $('story-photo').click(); },
+  'story-share': shareStory,
   gpx: (id) => { const r = S.runs.find((x) => x.id === id); if (r) shareFile(`larigue-${c.dateKey(r.start)}-${c.timeOfDay(r.start).replace(':', '')}.gpx`, c.toGpx(r), 'application/gpx+xml'); },
   'open-note': (i) => openTarget(S.inbox[i]?.go),
   'open-toast': () => openTarget(S.toast?.go),
@@ -495,7 +549,7 @@ async function boot() {
   navigator.storage?.persist?.().catch(() => {});
   const [settings, plan, sleep, inboxList, runs, active] = await Promise.all([db.get('settings'), db.get('plan'), db.get('sleep'), db.get('inbox'), db.allRuns(), db.get('active')]);
   const base = c.defaultSettings();
-  S.settings = { ...base, ...settings, flags: { ...base.flags, ...settings?.flags } };
+  S.settings = { ...base, ...settings, flags: { ...base.flags, ...settings?.flags }, story: c.cleanStory(settings?.story) };
   if (plan) S.plan = plan;
   if (sleep) S.sleep = sleep;
   S.inbox = inboxList || [];
@@ -515,13 +569,27 @@ async function boot() {
     if (el && !el.disabled) actions[el.dataset.act]?.(el.dataset.arg);
   });
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'story-color') {
+      // Saat geser di pemilih warna, cukup gambar ulang. Simpan dan perbarui tombol setelah pemilih ditutup.
+      S.settings.story.color = e.target.value.toLowerCase();
+      paintStory();
+      return;
+    }
     if (e.target.id !== 'note') return;
     const record = S.runs.find((r) => r.id === S.runId);
     if (!record) return;
     record.note = e.target.value;
     db.putRun(record).catch(report);
   });
-  document.addEventListener('change', (e) => { if (e.target.id === 'restore' && e.target.files[0]) restore(e.target.files[0]); });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'restore' && e.target.files[0]) restore(e.target.files[0]);
+    if (e.target.id === 'story-color') editStory({ color: e.target.value });
+    if (e.target.id === 'story-photo' && e.target.files[0]) {
+      loadPhoto(e.target.files[0])
+        .then((photo) => { storyPhoto = photo; S.hasPhoto = true; editStory({ bg: 'photo' }); })
+        .catch(() => showToast({ kind: 'live', title: 'Foto tidak bisa dibuka', body: 'Pilih foto lain (JPG atau PNG).' }));
+    }
+  });
   document.addEventListener('visibilitychange', resume);
 
   setInterval(() => {
