@@ -24,7 +24,8 @@ export function defaultSettings() {
   return {
     theme: 'light', font: 'Urbanist', weekTarget: 15, weight: 65,
     notifOn: true, flags: { live: true, goal: true, recap: true, schedule: true, sleep: true },
-    bed: 21 * 60 + 45, runTime: 5 * 60 + 30, askedNotif: false, recapWeek: 0
+    bed: 21 * 60 + 45, runTime: 5 * 60 + 30, askedNotif: false, recapWeek: 0,
+    story: defaultStory()
   };
 }
 
@@ -420,4 +421,60 @@ export function toGpx(run) {
     segments.at(-1).push(`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(run.start + p[2] * 1000).toISOString()}</time></trkpt>`);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="LariGue" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${run.type} ${dateKey(run.start)}</name><type>running</type>${segments.map((s) => `<trkseg>${s.join('')}</trkseg>`).join('')}</trk></gpx>\n`;
+}
+
+/* ---------- gambar story ---------- */
+export const STORY_RATIOS = { story: [1080, 1920], square: [1080, 1080], portrait: [1080, 1350] };
+export const STORY_FIELDS = ['distance', 'duration', 'pace', 'speed', 'max', 'calories', 'date', 'type'];
+export const STORY_COLORS = ['#ee6c45', '#ffffff', '#1c1c1e', '#ffd23f', '#3ddc84', '#38bdf8', '#4f6df5', '#ff5fa2'];
+
+export function defaultStory() {
+  return {
+    ratio: 'story', bg: 'transparent', dim: 0.25, color: '#ee6c45', text: 'white', size: 'm', layout: 'bottom',
+    width: 14, shadow: true, dots: true, brand: false,
+    fields: { distance: true, duration: true, pace: true, speed: false, max: false, calories: false, date: true, type: false }
+  };
+}
+
+/** Pengaturan story dari penyimpanan atau cadangan: nilai yang aneh diganti bawaan. */
+export function cleanStory(raw) {
+  const d = defaultStory();
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+  const flag = (v, fallback) => (typeof v === 'boolean' ? v : fallback);
+  return {
+    ratio: pick(r.ratio, Object.keys(STORY_RATIOS), d.ratio),
+    bg: pick(r.bg, ['transparent', 'photo', 'dark', 'light'], d.bg),
+    dim: pick(Number(r.dim), [0, 0.25, 0.5], d.dim),
+    color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color.toLowerCase() : d.color,
+    text: pick(r.text, ['white', 'black', 'line'], d.text),
+    size: pick(r.size, ['s', 'm', 'l'], d.size),
+    layout: pick(r.layout, ['bottom', 'top', 'stack'], d.layout),
+    width: clamp(Math.round(Number(r.width)) || d.width, 4, 40),
+    shadow: flag(r.shadow, d.shadow), dots: flag(r.dots, d.dots), brand: flag(r.brand, d.brand),
+    fields: Object.fromEntries(STORY_FIELDS.map((k) => [k, flag(r.fields?.[k], d.fields[k])]))
+  };
+}
+
+/**
+ * Titik lari [lat, lng, detik, putus] jadi koordinat kotak w x h (rute diperbesar sampai muat, tetap proporsional).
+ * Mengembalikan { segments: [[[x, y], ...]], start, end } atau null kalau titiknya kurang dari 2.
+ */
+export function projectRoute(points, w, h) {
+  const pts = (points || []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (pts.length < 2 || !(w > 0) || !(h > 0)) return null;
+  const k = Math.cos((pts.reduce((a, p) => a + p[0], 0) / pts.length) * Math.PI / 180);
+  const xs = pts.map((p) => p[1] * k);
+  const ys = pts.map((p) => -p[0]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 0.0006), spanY = Math.max(maxY - minY, 0.0006);
+  const scale = Math.min(w / spanX, h / spanY);
+  const offX = (w - (maxX - minX) * scale) / 2, offY = (h - (maxY - minY) * scale) / 2;
+  const at = (i) => [offX + (xs[i] - minX) * scale, offY + (ys[i] - minY) * scale];
+  const segments = [[]];
+  pts.forEach((p, i) => {
+    if (p[3] && segments.at(-1).length) segments.push([]);
+    segments.at(-1).push(at(i));
+  });
+  return { segments: segments.filter((s) => s.length), start: at(0), end: at(pts.length - 1) };
 }
