@@ -1,6 +1,7 @@
 // Semua tampilan: fungsi yang mengubah state jadi HTML.
 import * as c from './core.js';
 import { VERSION } from './config.js';
+import { luminance } from './story.js';
 
 export const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
@@ -25,7 +26,8 @@ const ICONS = {
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="3.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   stop: '<rect x="5" y="5" width="14" height="14" rx="4" fill="currentColor" stroke="none"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6"/>'
 };
 export const icon = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 const KIND_ICON = { live: 'route', goal: 'trophy', recap: 'pace', schedule: 'calendar', sleep: 'moon' };
@@ -51,16 +53,16 @@ export function linePoints(values, w, h) {
 /* ---------- kerangka ---------- */
 export function header(S) {
   if (S.screen === 'run' || S.screen === 'count') return '';
-  const titles = { home: 'LariGue', prep: 'Persiapan', coach: 'Pelatih', summary: 'Ringkasan Target', inbox: 'Notifikasi', stats: 'Statistik', history: 'Riwayat', detail: 'Detail Lari' };
+  const titles = { home: 'LariGue', prep: 'Persiapan', coach: 'Pelatih', summary: 'Ringkasan Target', inbox: 'Notifikasi', stats: 'Statistik', history: 'Riwayat', detail: 'Detail Lari', story: 'Gambar Story' };
   const unread = S.inbox.filter((n) => !n.read).length;
   const left = S.screen === 'home'
     ? button('round big', 'go', `${icon('bell', 23)}${unread ? `<span class="badge-count">${unread}</span>` : ''}`, 'inbox', `aria-label="Notifikasi, ${unread} belum dibaca"`)
     : button('round big', 'back', icon('back'), undefined, 'aria-label="Kembali"');
-  return `<header>${left}<h1>${titles[S.screen]}</h1>${button('round big', 'menu', icon('dots'), undefined, 'aria-label="Pengaturan"')}</header>`;
+  return `<header>${left}<h1>${titles[S.screen]}</h1>${S.screen === 'story' ? button('round big', 'story-share', icon('share', 21), undefined, 'aria-label="Bagikan gambar"') : button('round big', 'menu', icon('dots'), undefined, 'aria-label="Pengaturan"')}</header>`;
 }
 
 export function nav(S) {
-  if (S.screen === 'run' || S.screen === 'count') return '';
+  if (S.screen === 'run' || S.screen === 'count' || S.screen === 'story') return '';
   const item = (screens, action, arg, name, label) => button(`nav-item${screens.includes(S.screen) ? ' on' : ''}`, action, icon(name, 23), arg, `aria-label="${label}"`);
   const center = S.run ? 'running' : S.screen === 'prep' ? 'on' : '';
   return `<div class="fade" aria-hidden="true"></div><nav aria-label="Menu utama">
@@ -307,12 +309,54 @@ function detail(S) {
     <section class="card pad"><h2>Grafik kecepatan</h2>${r.trace.length > 1 ? `<div class="label">${Math.min(...r.trace).toFixed(1)} – ${Math.max(...r.trace).toFixed(1)} km/j</div><svg class="chart" width="100%" height="100" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Grafik kecepatan selama lari"><path d="M0 25H300M0 50H300M0 75H300" class="grid-lines"/><polyline points="${linePoints(r.trace, 300, 100)}" fill="none" stroke-width="2.5" class="stroke-blue"/></svg>` : '<p class="label">Lari terlalu pendek untuk grafik.</p>'}</section>
     <section class="card pad"><h2>Pace tiap kilometer</h2>${r.splits.map((s, i) => `<div class="split"><span class="label">KM ${i + 1}</span><span class="bar"><span class="${s === best ? '' : 'blue'}" style="width:${(best / s) ** 2 * 100}%"></span></span><strong>${c.paceText(s, 1000)}</strong></div>`).join('')}<p class="label">${r.splits.length ? `Tercepat di KM ${r.splits.indexOf(best) + 1} (${c.paceText(best, 1000)}).` : 'Belum sampai 1 km.'}</p></section>
     <section class="card pad"><h2><label for="note">Catatan</label></h2><textarea id="note" rows="3" maxlength="1000" placeholder="Gimana rasanya lari tadi?">${esc(r.note)}</textarea></section>
-    ${button('btn wide tall', 'gpx', 'Bagikan file GPX (bisa diimpor ke Strava)', r.id)}
+    ${button('btn wide tall', 'story', 'Buat gambar untuk story', r.id)}
+    ${button('btn ghost wide', 'gpx', 'Bagikan file GPX (bisa diimpor ke Strava)', r.id)}
     ${button('btn ghost wide danger', 'ask-delete', 'Hapus lari ini', r.id)}
   `);
 }
 
-const SCREENS = { home, prep, count, run, coach, summary: summaryScreen, inbox, stats, history, detail };
+/* ---------- editor gambar story ---------- */
+const COLOR_NAMES = ['Oranye', 'Putih', 'Hitam', 'Kuning', 'Hijau', 'Biru muda', 'Biru', 'Merah muda'];
+
+function story(S) {
+  const r = S.runs.find((x) => x.id === S.runId);
+  if (!r) return scroll(empty('Data lari tidak ditemukan.'));
+  const o = S.settings.story;
+  const pick = (key, items, cols = items.length) => chips('story-set', items.map(([v, label]) => [`${key}:${v}`, label]), `${key}:${o[key]}`, cols);
+  const field = (key, label) => button(`chip${o.fields[key] ? ' on' : ''}`, 'story-field', label, key, `aria-pressed="${o.fields[key]}"`);
+  const flag = (key, label) => button(`chip${o[key] ? ' on' : ''}`, 'story-flag', label, key, `aria-pressed="${o[key]}"`);
+  const preset = c.STORY_COLORS.includes(o.color);
+  const swatches = c.STORY_COLORS.map((col, i) => button(`swatch${col === o.color ? ' on' : ''}`, 'story-set', '', `color:${col}`, `style="background:${col}" aria-label="Warna ${COLOR_NAMES[i]}" aria-pressed="${col === o.color}"`)).join('')
+    + `<label class="swatch rainbow${preset ? '' : ' on'}" aria-label="Pilih warna sendiri"><input type="color" id="story-color" value="${o.color}"></label>`;
+  const light = o.text === 'black' || (o.text === 'line' && luminance(o.color) < 0.5);
+  const noRoute = r.points.length < 2;
+  return `<div class="story-top"><canvas id="story-canvas" class="${light ? 'checker-light' : 'checker-dark'}" role="img" aria-label="Pratinjau gambar story"></canvas></div>
+  <div class="scroll story">
+    ${noRoute ? '<section class="card pad warn-card"><strong>Lari ini tidak punya data rute</strong><p>Gambar tetap bisa dibuat, tapi hanya berisi angka.</p></section>' : ''}
+    <section class="card pad"><h2>Ukuran</h2>${pick('ratio', [['story', 'Story 9:16'], ['square', 'Persegi 1:1'], ['portrait', 'Feed 4:5']], 3)}</section>
+    <section class="card pad"><h2>Latar</h2>${pick('bg', [['transparent', 'Transparan'], ['photo', 'Foto'], ['dark', 'Gelap'], ['light', 'Terang']], 4)}
+      ${o.bg === 'transparent' ? '<p class="label">Kotak-kotak di pratinjau berarti bagian transparan. Hasil PNG-nya tanpa latar.</p>' : ''}
+      ${o.bg === 'photo' ? `${button('btn wide', 'story-photo', S.hasPhoto ? 'Ganti foto' : 'Pilih foto dari galeri')}<div class="label dim-label">Kegelapan foto</div>${pick('dim', [[0, 'Asli'], [0.25, 'Redup'], [0.5, 'Gelap']], 3)}` : ''}
+    </section>
+    <section class="card pad"><h2>Garis rute</h2><div class="swatches">${swatches}</div>
+      <div class="gap-top">${stepper('Ketebalan garis', o.width, 'story-width', 'w', 'ketebalan garis')}</div>
+    </section>
+    <section class="card pad"><h2>Tulisan</h2>
+      <div class="label">Warna</div>${pick('text', [['white', 'Putih'], ['black', 'Hitam'], ['line', 'Warna garis']], 3)}
+      <div class="label dim-label">Ukuran</div>${pick('size', [['s', 'Kecil'], ['m', 'Sedang'], ['l', 'Besar']], 3)}
+      <div class="label dim-label">Tata letak</div>${pick('layout', [['bottom', 'Bawah'], ['top', 'Atas'], ['stack', 'Tumpuk kiri']], 3)}
+    </section>
+    <section class="card pad"><h2>Tampilkan</h2>
+      <div class="chips" style="--cols:3">${field('distance', 'Jarak')}${field('duration', 'Durasi')}${field('pace', 'Pace')}${field('speed', 'Kecepatan')}${field('max', 'Kec. maks')}${field('calories', 'Kalori')}${field('date', 'Tanggal')}${field('type', 'Jenis lari')}${flag('brand', 'LariGue')}</div>
+      <div class="label dim-label">Tambahan</div>
+      <div class="chips" style="--cols:2">${flag('dots', 'Titik awal & akhir')}${flag('shadow', 'Bayangan tipis')}</div>
+    </section>
+    ${button('btn wide tall', 'story-share', 'Bagikan gambar')}
+    <p class="hint">Bayangan tipis membantu tulisan tetap terbaca di atas foto.</p>
+  </div>`;
+}
+
+const SCREENS = { home, prep, count, run, coach, summary: summaryScreen, inbox, stats, history, detail, story };
 export const screen = (S, now) => SCREENS[S.screen](S, now);
 
 /* ---------- lapisan atas ---------- */
