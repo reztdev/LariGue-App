@@ -27,6 +27,7 @@ Aplikasi pencatat lari pribadi untuk Android. Merekam lari pakai GPS, menyimpan 
 | Rekam lari | Waktu, jarak, kecepatan kini, pace, rata-rata, rute di peta, split per km. Tetap merekam saat layar mati |
 | Persiapan | Cek sinyal GPS, pilih jenis latihan, target jarak, checklist, hitung mundur |
 | Riwayat | Filter jenis lari, detail rute, grafik kecepatan, pace tiap km, catatan |
+| Gambar story | Gambar rute lari berlatar transparan (PNG) atau berfoto, untuk story Instagram. Warna garis, angka, dan tata letak bisa diatur |
 | Statistik | Total, jarak per minggu (1–3 bulan), kalender aktivitas 6 bulan |
 | Pelatih | Saran harian, rekap mingguan, pola tidur, jadwal mingguan |
 | Target | 5 target aktif dan 9 pencapaian, masing-masing punya halaman ringkasan |
@@ -110,7 +111,26 @@ Kalau aplikasi tertutup di tengah lari, saat dibuka lagi muncul pilihan **Lanjut
 
 ### Riwayat dan detail
 
-Ketuk **Detail** pada salah satu lari untuk melihat jarak, waktu, pace, kecepatan rata-rata dan maksimum, perkiraan kalori, peta rute, grafik kecepatan, dan pace tiap kilometer (kilometer tercepat ditandai). Di bawahnya ada kolom catatan (tersimpan otomatis), tombol bagikan GPX, dan hapus.
+Ketuk **Detail** pada salah satu lari untuk melihat jarak, waktu, pace, kecepatan rata-rata dan maksimum, perkiraan kalori, peta rute, grafik kecepatan, dan pace tiap kilometer (kilometer tercepat ditandai). Di bawahnya ada kolom catatan (tersimpan otomatis), tombol **Buat gambar untuk story**, bagikan GPX, dan hapus.
+
+### Gambar untuk story
+
+Buka detail sebuah lari, lalu tekan **Buat gambar untuk story**. Pratinjau tetap tampil di atas layar saat lo mengatur pilihan di bawahnya.
+
+| Pilihan | Isi |
+|---|---|
+| Ukuran | Story 9:16 (1080×1920), Persegi 1:1 (1080×1080), Feed 4:5 (1080×1350) |
+| Latar | **Transparan** (hanya garis rute dan tulisan), **Foto** dari galeri (bisa digelapkan), Gelap, atau Terang |
+| Garis rute | 8 warna siap pakai atau warna bebas lewat lingkaran pelangi, ketebalan garis, titik awal dan akhir |
+| Tulisan | Warna (putih, hitam, atau sama dengan garis), ukuran, tata letak (bawah, atas, tumpuk kiri) |
+| Tampilkan | Jarak, durasi, pace, kecepatan rata-rata, kecepatan maksimum, kalori, tanggal, jenis lari, tulisan LariGue |
+| Tambahan | Bayangan tipis supaya tulisan terbaca di atas foto |
+
+Kotak-kotak di pratinjau berarti bagian itu transparan. Pilihan lo disimpan dan dipakai lagi di gambar berikutnya.
+
+Tekan **Bagikan gambar** (atau ikon bagikan di kanan atas) untuk membuka menu bagikan Android, lalu pilih Instagram, Google Foto, atau aplikasi lain. Hasilnya PNG dan bisa dibuat ulang kapan saja dari riwayat lari.
+
+> **Soal Instagram:** Instagram tidak selalu mempertahankan transparansi PNG saat gambar dibagikan langsung ke Story. Cara yang paling aman: pilih latar **Foto**, pilih foto lari lo, lalu bagikan. Hasilnya satu gambar utuh. PNG transparan cocok untuk ditempel lewat aplikasi edit foto atau pembuat story lain.
 
 ### Pelatih
 
@@ -211,6 +231,10 @@ Aturan tidur hanya berlaku kalau jam tidur sudah diisi. Saran ini bukan saran me
 
 **Pencapaian:** lari pertama, tembus 5 km, tembus 10 km, half marathon, total 50 km, total 100 km, streak 4 minggu, 5 km di bawah 30 menit, dan minggu penuh target.
 
+### Gambar story
+
+Gambar dibuat langsung di HP lewat elemen `canvas` dengan lebar tetap 1080 px, jadi hasilnya sama di semua HP. Pada latar transparan, kanvas tidak diisi warna apa pun sehingga PNG-nya punya kanal alfa. Garis rute diproyeksikan dari titik GPS dengan koreksi lintang (supaya bentuknya tidak melar), lalu diperbesar sampai muat di area yang tersisa setelah blok angka. Kalau angkanya banyak dan rute jadi terlalu kecil, tulisan dikecilkan otomatis. Foto latar hanya dipakai di memori selama editor terbuka, tidak disimpan oleh aplikasi.
+
 ### Pengingat
 
 Pengingat dijadwalkan langsung di HP (notifikasi lokal), jadi tidak butuh internet. Jadwalnya disusun ulang saat aplikasi dibuka, lari disimpan, atau pengaturan diubah. Rekap mingguan dijadwalkan untuk 4 minggu ke depan, jadi buka aplikasi sesekali supaya tetap berlanjut.
@@ -293,10 +317,11 @@ Setelah mengubah kode: `npm run sync`, lalu jalankan lagi dari Android Studio.
 
 | File | Isi |
 |---|---|
-| `src/core.js` | Perhitungan GPS, statistik, target, pelatih, jadwal pengingat, GPX |
+| `src/core.js` | Perhitungan GPS, statistik, target, pelatih, jadwal pengingat, GPX, proyeksi rute story |
 | `src/app.js` | Alur aplikasi dan aksi tombol |
 | `src/views.js`, `src/styles.css`, `src/index.html` | Tampilan |
 | `src/tracker.js` | GPS latar belakang |
+| `src/story.js` | Pelukis gambar story (canvas, foto latar) |
 | `src/notify.js` | Notifikasi |
 | `src/db.js` | Penyimpanan |
 | `src/map.js` | Peta rute |
@@ -318,6 +343,8 @@ Setelah mengubah kode: `npm run sync`, lalu jalankan lagi dari Android Studio.
 | Notifikasi tidak muncul | Izin notifikasi aktif, jenisnya menyala di titik tiga, coba **Kirim contoh notifikasi** |
 | Pengingat terlambat | Aktifkan **Izinkan pengingat tepat waktu** |
 | Peta kosong | Cek internet. Rute tetap terekam walau peta tidak tampil |
+| Gambar story tanpa garis rute | Lari itu tidak punya data rute (mis. dari cadangan lama), jadi hanya angkanya yang tampil |
+| Pilih foto latar tidak jalan | Pilih foto dari aplikasi Galeri atau Foto, bukan dari penyimpanan awan yang belum diunduh |
 | Jarak beda dengan aplikasi lain | Selisih kecil wajar karena cara menyaring GPS berbeda |
 | **Aplikasi tidak terpasang** saat update | Tanda tangan beda. Cadangkan, uninstall, pasang, lalu pulihkan |
 | Build di Actions gagal | Buka langkah yang bertanda merah, cari bagian `* What went wrong:` atau baris `Error:` |
