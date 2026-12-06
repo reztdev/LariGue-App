@@ -103,3 +103,39 @@ test('data cadangan dibersihkan saat diimpor', () => {
   assert.equal(r.type, 'Easy run');
   assert.equal(r.points.length, 1);
 });
+
+test('rute diproyeksikan proporsional dan muat di kotak', () => {
+  assert.equal(c.projectRoute([[LAT, 106.8, 0, 0]], 100, 100), null);
+  // Rute 2x lebih tinggi daripada lebar: harus memenuhi tinggi kotak dan berada di tengah.
+  const pts = [[LAT, 106.8, 0, 0], [LAT - 0.002, 106.8, 10, 0], [LAT - 0.004, 106.8 + 0.001, 20, 0]];
+  const r = c.projectRoute(pts, 400, 200);
+  const all = r.segments.flat();
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  assert.ok(Math.min(...ys) >= -1e-6 && Math.abs(Math.max(...ys) - 200) < 1e-6, 'tinggi penuh');
+  assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= 400);
+  assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - 200) < 1e-6, 'di tengah');
+  assert.ok(r.start[1] < r.end[1], 'utara di atas, jadi awal (utara) lebih kecil y');
+  // Titik bertanda putus memulai segmen baru.
+  assert.equal(c.projectRoute([[LAT, 106.8, 0, 0], [LAT - 0.001, 106.8, 5, 0], [LAT - 0.002, 106.8, 9, 1], [LAT - 0.003, 106.8, 12, 0]], 100, 100).segments.length, 2);
+  // Rute yang nyaris diam tidak membuat angka meledak.
+  const still = c.projectRoute([[LAT, 106.8, 0, 0], [LAT, 106.80001, 5, 0]], 100, 100);
+  assert.ok(still.segments.flat().every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[0] <= 100 && p[1] <= 100));
+});
+
+test('pengaturan story dibersihkan', () => {
+  assert.deepEqual(c.cleanStory(undefined), c.defaultStory());
+  assert.deepEqual(c.cleanStory(c.defaultStory()), c.defaultStory());
+  const s = c.cleanStory({ ratio: 'x', bg: 'photo', color: 'red', width: 999, dim: 0.5, text: 'line', fields: { pace: false, speed: true, bogus: true }, shadow: 'ya' });
+  assert.equal(s.ratio, 'story');
+  assert.equal(s.bg, 'photo');
+  assert.equal(s.color, '#ee6c45');
+  assert.equal(s.width, 40);
+  assert.equal(s.dim, 0.5);
+  assert.equal(s.text, 'line');
+  assert.equal(s.fields.pace, false);
+  assert.equal(s.fields.speed, true);
+  assert.ok(!('bogus' in s.fields));
+  assert.equal(s.shadow, true);
+  assert.equal(c.cleanStory({ color: '#AABBCC' }).color, '#aabbcc');
+  assert.equal(c.defaultSettings().story.ratio, 'story');
+});
