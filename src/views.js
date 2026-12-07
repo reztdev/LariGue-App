@@ -298,6 +298,13 @@ function history(S) {
   `);
 }
 
+/** Peringatan kalau rute punya bagian yang tidak terekam (GPS putus). Kosong kalau rute sehat. */
+function routeWarning(r) {
+  const h = c.routeHealth(r.points);
+  if (!h.jumps) return '';
+  return `<section class="card pad warn-card"><strong>GPS sempat putus ${h.jumps}x saat lari ini</strong><p>Bagian yang tidak terekam digambar lurus (lompatan terjauh ${h.longest} m, total ${h.count} titik). Biasanya karena layar mati atau hemat baterai. Coba matikan penghemat baterai untuk LariGue.</p></section>`;
+}
+
 function detail(S) {
   const r = S.runs.find((x) => x.id === S.runId);
   if (!r) return scroll(empty('Data lari tidak ditemukan.'));
@@ -306,6 +313,7 @@ function detail(S) {
   return scroll(`
     <section class="card tight"><div class="side top-gap"><span class="tag">${c.dateLabel(r.start)} · ${c.timeOfDay(r.start)}</span><h2 class="headline">${r.type}</h2></div><div class="grid2">${tile('Jarak (km)', c.kmText(r.distance, 2), true)}${tile('Waktu', c.mmss(r.sec))}${tile('Pace rata-rata', c.paceText(r.sec, r.distance))}${tile('Rata-rata km/j', avg.toFixed(1))}${tile('Maksimum km/j', r.max.toFixed(1))}${tile('Kalori (±)', c.calories(r.distance, S.settings.weight))}</div></section>
     <section class="card tight"><h2 class="side top-gap">Rute</h2><div class="map-box fixed"><div class="map" id="map"></div></div></section>
+    ${routeWarning(r)}
     <section class="card pad"><h2>Grafik kecepatan</h2>${r.trace.length > 1 ? `<div class="label">${Math.min(...r.trace).toFixed(1)} – ${Math.max(...r.trace).toFixed(1)} km/j</div><svg class="chart" width="100%" height="100" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Grafik kecepatan selama lari"><path d="M0 25H300M0 50H300M0 75H300" class="grid-lines"/><polyline points="${linePoints(r.trace, 300, 100)}" fill="none" stroke-width="2.5" class="stroke-blue"/></svg>` : '<p class="label">Lari terlalu pendek untuk grafik.</p>'}</section>
     <section class="card pad"><h2>Pace tiap kilometer</h2>${r.splits.map((s, i) => `<div class="split"><span class="label">KM ${i + 1}</span><span class="bar"><span class="${s === best ? '' : 'blue'}" style="width:${(best / s) ** 2 * 100}%"></span></span><strong>${c.paceText(s, 1000)}</strong></div>`).join('')}<p class="label">${r.splits.length ? `Tercepat di KM ${r.splits.indexOf(best) + 1} (${c.paceText(best, 1000)}).` : 'Belum sampai 1 km.'}</p></section>
     <section class="card pad"><h2><label for="note">Catatan</label></h2><textarea id="note" rows="3" maxlength="1000" placeholder="Gimana rasanya lari tadi?">${esc(r.note)}</textarea></section>
@@ -332,7 +340,7 @@ function story(S) {
   const noRoute = r.points.length < 2;
   return `<div class="story-top"><canvas id="story-canvas" class="${light ? 'checker-light' : 'checker-dark'}" role="img" aria-label="Pratinjau gambar story"></canvas></div>
   <div class="scroll story">
-    ${noRoute ? '<section class="card pad warn-card"><strong>Lari ini tidak punya data rute</strong><p>Gambar tetap bisa dibuat, tapi hanya berisi angka.</p></section>' : ''}
+    ${noRoute ? '<section class="card pad warn-card"><strong>Lari ini tidak punya data rute</strong><p>Gambar tetap bisa dibuat, tapi hanya berisi angka.</p></section>' : routeWarning(r)}
     <section class="card pad"><h2>Ukuran</h2>${pick('ratio', [['story', 'Story 9:16'], ['square', 'Persegi 1:1'], ['portrait', 'Feed 4:5']], 3)}</section>
     <section class="card pad"><h2>Latar</h2>${pick('bg', [['transparent', 'Transparan'], ['photo', 'Foto'], ['dark', 'Gelap'], ['light', 'Terang']], 4)}
       ${o.bg === 'transparent' ? '<p class="label">Kotak-kotak di pratinjau berarti bagian transparan. Hasil PNG-nya tanpa latar.</p>' : ''}
