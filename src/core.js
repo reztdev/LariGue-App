@@ -478,3 +478,22 @@ export function projectRoute(points, w, h) {
   });
   return { segments: segments.filter((s) => s.length), start: at(0), end: at(pts.length - 1) };
 }
+
+/**
+ * Cek rute: titik yang berurutan tapi jaraknya jauh (lebih dari 60 m) berarti GPS sempat tidak terekam,
+ * jadi bagian itu cuma tergambar sebagai garis lurus.
+ */
+export const ROUTE_JUMP = 60;
+export function routeHealth(points) {
+  const list = (points || []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  let longest = 0, jumps = 0, prev = null;
+  for (const p of list) {
+    if (prev && !p[3]) {
+      const d = haversine({ lat: prev[0], lng: prev[1] }, { lat: p[0], lng: p[1] });
+      if (d > longest) longest = d;
+      if (d > ROUTE_JUMP) jumps += 1;
+    }
+    prev = p;
+  }
+  return { count: list.length, jumps, longest: Math.round(longest) };
+}
