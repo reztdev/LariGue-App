@@ -3,7 +3,7 @@ import * as c from './core.js';
 import * as db from './db.js';
 import * as notify from './notify.js';
 import * as view from './views.js';
-import { startGps, stopGps, resetGps, openGpsSettings } from './tracker.js';
+import { startGps, stopGps, resetGps, openGpsSettings, flushGps, skipGpsGap, clearGpsLog } from './tracker.js';
 import { createMap } from './map.js';
 import { drawStory, loadFonts, loadPhoto, canvasToBlob } from './story.js';
 import { App, Filesystem, Directory, Encoding, Share, SystemBars, SystemBarsStyle, isNative } from './native.js';
@@ -193,11 +193,14 @@ const gps = {
       const result = c.addFix(S.run, fix);
       c.sampleTrace(S.run, fix.time);
       runEvents(result);
-      saveActive(false);
-      updateLive(false);
-      updateRun();
+      // Titik susulan dari log native: tampilan cukup diperbarui oleh titik langsung berikutnya.
+      if (!fix.replay) {
+        saveActive(false);
+        updateLive(false);
+        updateRun();
+      }
     }
-    if (S.screen === 'prep' || S.screen === 'count') {
+    if (!fix.replay && (S.screen === 'prep' || S.screen === 'count')) {
       S.prep.fix = fix;
       S.prep.error = null;
       refreshPrep();
@@ -263,6 +266,7 @@ function countdown() {
     clearInterval(countTimer);
     const now = Date.now();
     S.run = c.newRun({ type: S.prep.type, goal: S.prep.goal, now });
+    clearGpsLog(); // titik dari layar persiapan tidak ikut dihitung
     S.locked = false;
     liveText = '';
     // Titik GPS terakhir jadi titik awal.
@@ -278,11 +282,13 @@ function endRun() {
   S.dialog = null;
   S.prep.checks = [false, false, false];
   stopGps();
+  clearGpsLog();
   notify.clearLive();
   db.del('active').catch(report);
 }
 
 async function saveRun(run, endedAt) {
+  await flushGps(); // ambil titik yang sempat terlewat sebelum lari dihitung
   const record = c.finishRun(run, endedAt);
   if (record.distance < 20) {
     endRun();
@@ -420,7 +426,7 @@ const actions = {
   pause: () => {
     if (S.locked || !S.run) return;
     if (S.run.pausedAt === null) c.pauseRun(S.run, Date.now());
-    else { c.resumeRun(S.run, Date.now()); startGps(gps); }
+    else { c.resumeRun(S.run, Date.now()); skipGpsGap(); startGps(gps); }
     saveActive(true);
     updateLive(true);
     updateRun();
@@ -540,6 +546,7 @@ function resume() {
     startGps(gps);
   }
   weeklyCheck();
+  if (S.run && S.run.pausedAt === null) flushGps();
   if (S.screen !== 'prep' && S.screen !== 'count') S.day = c.dayIndex(Date.now());
   if (S.screen === 'run') { map?.resize(); updateRun(); }
   else if (!S.menu && !(S.screen === 'detail')) render();
