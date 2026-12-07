@@ -30,4 +30,15 @@ for (const [slug, family] of [['urbanist', 'Urbanist'], ['jetbrains-mono', 'JetB
   }
 }
 await writeFile('www/fonts.css', css);
+
+// Log GPS native (pemulihan titik saat layar mati) butuh plugin 8.5.0 ke atas.
+try {
+  const { readFile } = await import('node:fs/promises');
+  const version = JSON.parse(await readFile('node_modules/@capgo/background-geolocation/package.json', 'utf8')).version;
+  if (version) {
+    const [major, minor] = version.split('.').map(Number);
+    if (major < 8 || (major === 8 && minor < 5)) console.warn(`::warning::@capgo/background-geolocation ${version} belum punya log native (butuh 8.5.0+). Rute tetap direkam, tapi titik yang hilang saat layar mati tidak bisa dipulihkan.`);
+    else console.log(`Plugin GPS ${version}: log native tersedia.`);
+  }
+} catch { /* tidak masalah, hanya info */ }
 console.log('Selesai: folder www/ siap.');
