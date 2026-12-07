@@ -139,3 +139,20 @@ test('pengaturan story dibersihkan', () => {
   assert.equal(c.cleanStory({ color: '#AABBCC' }).color, '#aabbcc');
   assert.equal(c.defaultSettings().story.ratio, 'story');
 });
+
+test('routeHealth menandai lompatan besar sebagai GPS putus', () => {
+  const M = 1 / 111195;
+  const line = (n, step, from = 0) => Array.from({ length: n }, (_, i) => [LAT + (from + i * step) * M, 106.8, i * 2, 0]);
+  const good = line(100, 5);
+  assert.deepEqual(c.routeHealth(good), { count: 100, jumps: 0, longest: 5 });
+  // dua titik dengan jarak 900 m: GPS tidak terekam di antaranya
+  const broken = [...line(20, 5), ...line(20, 5, 1000)];
+  const h = c.routeHealth(broken);
+  assert.equal(h.jumps, 1);
+  assert.ok(h.longest > 800 && h.longest < 1000, `longest ${h.longest}`);
+  // titik putus yang sengaja (ditandai) tidak dianggap lompatan
+  const gap = [...line(20, 5), ...line(20, 5, 1000).map((p, i) => (i === 0 ? [p[0], p[1], p[2], 1] : p))];
+  assert.equal(c.routeHealth(gap).jumps, 0);
+  assert.deepEqual(c.routeHealth([]), { count: 0, jumps: 0, longest: 0 });
+  assert.deepEqual(c.routeHealth(null), { count: 0, jumps: 0, longest: 0 });
+});
